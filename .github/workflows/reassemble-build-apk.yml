@@ -67,6 +67,39 @@ jobs:
           echo "Web source project: $SOURCE_DIR"
           echo "Application module: $APP_DIR"
 
+      - name: Diagnose Android launcher, splash screen, and in-app logo assets
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.locate.outputs.project_dir }}
+          SOURCE_DIR: ${{ steps.locate.outputs.source_dir }}
+          APP_DIR: ${{ steps.locate.outputs.app_dir }}
+        run: |
+          set -euo pipefail
+          echo "=== Android manifest files ==="
+          find "$PROJECT_DIR" -type f -name AndroidManifest.xml -print
+          while IFS= read -r manifest; do
+            echo "--- $manifest ---"
+            sed -n '1,240p' "$manifest"
+          done < <(find "$PROJECT_DIR" -type f -name AndroidManifest.xml -print)
+          echo "=== Android icon, splash, theme, and color resources ==="
+          find "$APP_DIR/src/main/res" -type f 2>/dev/null | grep -Ei '/(mipmap|drawable|values)[^/]*/|icon|splash|logo|theme|color' | sort || true
+          echo "=== Relevant Android resource references ==="
+          grep -RniE 'windowSplashScreen|windowBackground|android:icon|android:roundIcon|@drawable|@mipmap|splash|logo' "$APP_DIR/src/main" --include='*.xml' 2>/dev/null | head -300 || true
+          echo "=== Web logo and splash-related files ==="
+          find "$SOURCE_DIR" -type f \
+            \( -iname '*logo*' -o -iname '*icon*' -o -iname '*splash*' -o -iname 'manifest.json' -o -iname 'manifest.webmanifest' \) \
+            ! -path '*/node_modules/*' ! -path '*/.git/*' -print | sort | head -300
+          echo "=== Web references to logo, splash, and background colors ==="
+          grep -RniE 'logo\.jpg|splash|background(-color)?|#[0-9a-fA-F]{3,8}' "$SOURCE_DIR/src" "$SOURCE_DIR/public" \
+            --include='*.css' --include='*.scss' --include='*.tsx' --include='*.ts' --include='*.jsx' --include='*.js' --include='*.html' 2>/dev/null | head -300 || true
+          echo "=== Existing navbar logo check ==="
+          if [ -f "$SOURCE_DIR/src/assets/logo.jpg" ]; then
+            file "$SOURCE_DIR/src/assets/logo.jpg"
+            identify "$SOURCE_DIR/src/assets/logo.jpg" 2>/dev/null || true
+          else
+            echo "src/assets/logo.jpg is absent in source; workflow currently creates a 2x2 fallback."
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
