@@ -150,9 +150,9 @@ jobs:
 
           n = navbar.read_text(encoding="utf-8")
           old_n = """  const logoSrc =
-            appConfig?.appIconDataUrl && appConfig.appIconDataUrl.startsWith('data:image/')
-              ? appConfig.appIconDataUrl
-              : logoImg;"""
+              appConfig?.appIconDataUrl && appConfig.appIconDataUrl.startsWith('data:image/')
+                    ? appConfig.appIconDataUrl
+                    : logoImg;"""
           if old_n not in n:
               raise SystemExit("Expected dynamic logo selection was not found in Navbar.tsx")
           n = n.replace(old_n, "  const logoSrc = logoImg;", 1)
