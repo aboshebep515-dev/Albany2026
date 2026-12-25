@@ -1,0 +1,64 @@
+name: Reassemble and build Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install archive tools and Java
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unzip
+          java -version
+
+      - name: Reassemble split upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "الالباني (4).001"
+          test -f "الالباني (4).002"
+          cat "الالباني (4).001" "الالباني (4).002" > /tmp/albany2026-reassembled.bin
+          echo "Reassembled bytes: $(stat -c%s /tmp/albany2026-reassembled.bin)"
+          file /tmp/albany2026-reassembled.bin
+          mkdir -p /tmp/albany2026-extracted
+          7z x -y -o/tmp/albany2026-extracted /tmp/albany2026-reassembled.bin
+
+      - name: Locate Android project
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=/tmp/albany2026-extracted
+          WRAPPER=$(find "$ROOT" -type f -name gradlew -print -quit)
+          if [ -z "$WRAPPER" ]; then
+            echo "::error::The reassembled archive does not contain a Gradle Android project (gradlew). No APK can be built from these files."
+            echo "Extracted files:"
+            find "$ROOT" -maxdepth 3 -type f | head -200
+            exit 1
+          fi
+          echo "gradlew=$WRAPPER" >> "$GITHUB_OUTPUT"
+          echo "project_dir=$(dirname "$WRAPPER")" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Albany2026-debug-apk
+          path: |
+            ${{ steps.locate.outputs.project_dir }}/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
