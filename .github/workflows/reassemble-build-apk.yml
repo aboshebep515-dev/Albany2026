@@ -76,6 +76,18 @@ jobs:
         working-directory: ${{ steps.locate.outputs.source_dir }}
         run: |
           set -euo pipefail
+          # Keep the Vite plugin compatible with the project's Vite 6 dependency.
+          node <<'NODE'
+          const fs = require('fs');
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const section = p.devDependencies?.['@vitejs/plugin-legacy'] ? 'devDependencies' : 'dependencies';
+          if (!p[section]?.['@vitejs/plugin-legacy']) {
+            throw new Error('@vitejs/plugin-legacy is not declared in package.json');
+          }
+          p[section]['@vitejs/plugin-legacy'] = '^6.1.0';
+          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');
+          console.log('Aligned @vitejs/plugin-legacy to Vite 6.');
+          NODE
           npm install --no-audit --no-fund
           npx vite build
           test -s dist/index.html
