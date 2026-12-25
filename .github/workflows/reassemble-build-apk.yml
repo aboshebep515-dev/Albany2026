@@ -2,6 +2,12 @@ name: Reassemble and build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/reassemble-build-apk.yml'
+      - 'الالباني (4).001'
+      - 'الالباني (4).002'
 
 permissions:
   contents: read
