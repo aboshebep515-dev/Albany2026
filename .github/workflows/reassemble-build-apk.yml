@@ -54,9 +54,16 @@ jobs:
           echo "gradlew=$WRAPPER" >> "$GITHUB_OUTPUT"
           echo "project_dir=$(dirname "$WRAPPER")" >> "$GITHUB_OUTPUT"
 
+      - name: Set up compatible Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Build debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
+          java -version
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
 
