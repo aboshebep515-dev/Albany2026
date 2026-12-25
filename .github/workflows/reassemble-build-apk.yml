@@ -140,6 +140,37 @@ jobs:
             exit 1
           fi
           echo "Restored original logo.png for all UI components."
+          # Keep the in-app brand mark pinned to the verified local logo.
+          # Runtime owner configuration must never replace it with stale/invalid image data.
+          python3 <<'PY'
+          from pathlib import Path
+
+          navbar = Path("src/components/Navbar.tsx")
+          circular = Path("src/components/CircularHomeNav.tsx")
+
+          n = navbar.read_text(encoding="utf-8")
+          old_n = """  const logoSrc =
+            appConfig?.appIconDataUrl && appConfig.appIconDataUrl.startsWith('data:image/')
+              ? appConfig.appIconDataUrl
+              : logoImg;"""
+          if old_n not in n:
+              raise SystemExit("Expected dynamic logo selection was not found in Navbar.tsx")
+          n = n.replace(old_n, "  const logoSrc = logoImg;", 1)
+          navbar.write_text(n, encoding="utf-8")
+
+          s = circular.read_text(encoding="utf-8")
+          old_s = "src={appConfig?.appIconDataUrl && appConfig.appIconDataUrl.startsWith('data:image/') ? appConfig.appIconDataUrl : logoImg}"
+          if old_s not in s:
+              raise SystemExit("Expected dynamic logo selection was not found in CircularHomeNav.tsx")
+          s = s.replace(old_s, "src={logoImg}", 1)
+          circular.write_text(s, encoding="utf-8")
+
+          if "appIconDataUrl" in navbar.read_text(encoding="utf-8"):
+              raise SystemExit("Navbar still references runtime logo data")
+          if "appIconDataUrl" in circular.read_text(encoding="utf-8"):
+              raise SystemExit("CircularHomeNav still references runtime logo data")
+          print("Verified: Navbar and home wheel both use the bundled original logo only.")
+          PY
           npm install --no-audit --no-fund
           npx vite build
           test -s dist/index.html
