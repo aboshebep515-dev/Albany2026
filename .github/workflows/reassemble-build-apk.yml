@@ -85,7 +85,7 @@ jobs:
             throw new Error('@vitejs/plugin-legacy is not declared in package.json');
           }
           p[section]['@vitejs/plugin-legacy'] = '^6.1.0';
-          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');
+          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
           console.log('Aligned @vitejs/plugin-legacy to Vite 6.');
           NODE
           npm install --no-audit --no-fund
