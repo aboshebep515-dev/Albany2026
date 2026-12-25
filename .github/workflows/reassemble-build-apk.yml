@@ -122,12 +122,24 @@ jobs:
           fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
           console.log('Aligned @vitejs/plugin-legacy to Vite 6.');
           NODE
-          # The archive lacks src/assets/logo.jpg; create a valid fallback for Vite.
-          if [ ! -f src/assets/logo.jpg ]; then
-            mkdir -p src/assets
-            convert -size 2x2 xc:'#174b36' src/assets/logo.jpg
-            echo "Created fallback navbar logo."
+          # Restore the real project logo from the existing public asset.
+          # Three UI components (home, about, and splash) import this same logo.
+          if [ ! -s public/logo.png ]; then
+            echo "::error::The original public/logo.png asset is missing; refusing to substitute a blank logo."
+            exit 1
           fi
+          mkdir -p src/assets
+          cp public/logo.png src/assets/logo.png
+          file src/assets/logo.png
+          identify src/assets/logo.png
+          grep -rl --include='*.tsx' --include='*.ts' "../assets/logo.jpg" src | while IFS= read -r component; do
+            sed -i "s#../assets/logo.jpg#../assets/logo.png#g" "$component"
+          done
+          if grep -Rni --include='*.tsx' --include='*.ts' "../assets/logo.jpg" src; then
+            echo "::error::A component still references the missing logo.jpg asset."
+            exit 1
+          fi
+          echo "Restored original logo.png for all UI components."
           npm install --no-audit --no-fund
           npx vite build
           test -s dist/index.html
