@@ -215,6 +215,38 @@ jobs:
             exit 1
           fi
 
+      - name: Audit actual user files embedded inside the APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find . -path '*/build/outputs/apk/*' -name '*.apk' -type f | head -1)
+          test -n "$APK"
+          LIST=/tmp/albany2026-apk-file-list.txt
+          unzip -Z1 "$APK" > "$LIST"
+          echo "=== APK embedded user bundle: top-level paths ==="
+          grep '^assets/albany2026_bundle/' "$LIST" | sed -n '1,160p' || true
+          echo "=== Actual document and media file counts inside APK ==="
+          for ext in pdf epub mp3 m4a ogg wav mp4 json db sqlite html txt; do
+            count=$(grep -Eic "^assets/albany2026_bundle/.*\\.${ext}$" "$LIST" || true)
+            echo "$ext: $count"
+          done
+          echo "=== Sample book/document/audio/data filenames inside APK ==="
+          grep -Ei '^assets/albany2026_bundle/.*\\.(pdf|epub|mp3|m4a|ogg|wav|mp4|json|db|sqlite)        uses: actions/upload-artifact@v4
+        with:
+          name: Albany2026-fixed-webview-debug-apk
+          path: ${{ steps.locate.outputs.project_dir }}/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+ "$LIST" | head -120 || true
+          echo "=== App web bundle files inside APK ==="
+          grep -E '^assets/public/(index\\.html|assets/)' "$LIST" | head -80 || true
+          echo "=== APK package identity and size ==="
+          ls -lh "$APK"
+          if ! grep -q '^assets/albany2026_bundle/' "$LIST"; then
+            echo "::error::The user's reassembled project bundle is not present in the APK."
+            exit 1
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
