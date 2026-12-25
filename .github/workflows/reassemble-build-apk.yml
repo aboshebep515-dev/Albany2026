@@ -89,19 +89,11 @@ jobs:
           fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
           console.log('Aligned @vitejs/plugin-legacy to Vite 6.');
           NODE
-          # Restore the expected navbar logo from any matching project image.
-          # If the archive omitted it, create a tiny valid JPEG so Vite can compile;
-          # this does not alter the original uploaded archive.
+          # The archive lacks src/assets/logo.jpg; create a valid fallback for Vite.
           if [ ! -f src/assets/logo.jpg ]; then
             mkdir -p src/assets
-            LOGO_SOURCE=$(find . -path './node_modules' -prune -o -type f \\( -iname 'logo.jpg' -o -iname 'logo.jpeg' -o -iname 'logo.png' \\) -print | head -1 || true)
-            if [ -n "$LOGO_SOURCE" ]; then
-              cp "$LOGO_SOURCE" src/assets/logo.jpg
-              echo "Restored missing navbar logo from $LOGO_SOURCE"
-            else
-              convert -size 2x2 xc:'#174b36' src/assets/logo.jpg
-              echo "Created fallback navbar logo because no logo image exists in the archive."
-            fi
+            convert -size 2x2 xc:'#174b36' src/assets/logo.jpg
+            echo "Created fallback navbar logo."
           fi
           npm install --no-audit --no-fund
           npx vite build
