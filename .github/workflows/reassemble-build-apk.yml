@@ -51,18 +51,39 @@ jobs:
             exit 1
           fi
           PROJECT_DIR=$(dirname "$WRAPPER")
+          SOURCE_DIR=$(dirname "$PROJECT_DIR")
           APP_GRADLE=$(grep -rl --include='build.gradle' --include='build.gradle.kts' 'com.android.application' "$PROJECT_DIR" | head -1 || true)
           if [ -z "$APP_GRADLE" ]; then
             echo "::error::Could not identify the Android application module."
-            find "$PROJECT_DIR" -maxdepth 4 -type f \( -name build.gradle -o -name build.gradle.kts \) -print
             exit 1
           fi
           APP_DIR=$(dirname "$APP_GRADLE")
-          echo "gradlew=$WRAPPER" >> "$GITHUB_OUTPUT"
+          test -f "$SOURCE_DIR/package.json"
+          test -f "$SOURCE_DIR/vite.config.ts"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "source_dir=$SOURCE_DIR" >> "$GITHUB_OUTPUT"
           echo "app_dir=$APP_DIR" >> "$GITHUB_OUTPUT"
           echo "Android project: $PROJECT_DIR"
+          echo "Web source project: $SOURCE_DIR"
           echo "Application module: $APP_DIR"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build web application and sync Capacitor Android assets
+        working-directory: ${{ steps.locate.outputs.source_dir }}
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx vite build
+          test -s dist/index.html
+          npx cap sync android
+          test -s android/app/src/main/assets/public/index.html
+          echo "Capacitor web entry point:"
+          ls -lh android/app/src/main/assets/public/index.html
+          echo "Web assets synchronized into Android."
 
       - name: Embed the complete reassembled archive in APK assets
         shell: bash
@@ -75,7 +96,6 @@ jobs:
           DEST="$APP_DIR/src/main/assets/albany2026_bundle"
           rm -rf "$STAGE" "$DEST"
           mkdir -p "$STAGE" "$(dirname "$DEST")"
-          # Stage first so the destination cannot be copied into itself.
           tar -C "$ROOT" \
             --exclude='*/build' --exclude='*/build/*' \
             --exclude='*/.gradle' --exclude='*/.gradle/*' \
@@ -88,7 +108,6 @@ jobs:
           echo "Staged bytes: $TOTAL_BYTES"
           if [ "$FILE_COUNT" -lt 100 ] || [ "$TOTAL_BYTES" -lt 50000000 ]; then
             echo "::error::The embedded bundle is unexpectedly incomplete; refusing to build a small wrapper APK."
-            find "$ROOT" -maxdepth 4 -type f -printf '%p %s bytes\n' | head -200
             exit 1
           fi
           mkdir -p "$DEST"
@@ -106,20 +125,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build debug APK
+      - name: Build and verify debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -euo pipefail
           java -version
+          test -s app/src/main/assets/public/index.html
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
           APK=$(find . -path '*/build/outputs/apk/*' -name '*.apk' -type f | head -1)
           test -n "$APK"
           echo "Built APK: $APK"
           ls -lh "$APK"
-          unzip -l "$APK" | grep 'assets/albany2026_bundle/' | tail -5
+          unzip -Z1 "$APK" | grep -q '^assets/public/index.html$'
+          WEB_ENTRY_SIZE=$(unzip -p "$APK" assets/public/index.html | wc -c)
+          echo "APK web entry point bytes: $WEB_ENTRY_SIZE"
+          if [ "$WEB_ENTRY_SIZE" -lt 1000 ]; then
+            echo "::error::APK web entry point is missing or unexpectedly small."
+            exit 1
+          fi
           ASSET_COUNT=$(unzip -Z1 "$APK" | grep -c '^assets/albany2026_bundle/' || true)
-          echo "APK embedded asset entries: $ASSET_COUNT"
+          echo "APK embedded archive entries: $ASSET_COUNT"
           if [ "$ASSET_COUNT" -lt 100 ]; then
             echo "::error::APK does not contain the complete embedded bundle."
             exit 1
@@ -128,7 +154,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Albany2026-with-embedded-files-debug-apk
+          name: Albany2026-fixed-webview-debug-apk
           path: ${{ steps.locate.outputs.project_dir }}/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
